@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#fafafc">
+  <title>ThinkWider</title>
+  <meta name="description" content="Practice finding the question you didn’t know to ask. Try three decisions, change the evidence and see what changes your mind.">
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="preload" href="./dm-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./art.js" defer></script>
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <div class="bar">
+      <div class="brand"><img src="./mark.svg" width="40" height="40" alt=""><span>ThinkWider<small>Find the question you didn’t know to ask.</small></span></div>
+      <div id="progress"></div>
+      <div class="utilities">
+        <button type="button" id="history" aria-haspopup="dialog" disabled>
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/></svg>History
+        </button>
+        <button type="button" id="help" aria-label="Lesson help and keyboard shortcuts" title="How it works" aria-haspopup="dialog">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.2 9a2.85 2.85 0 1 1 4.35 2.5c-1.25.7-1.55 1.2-1.55 2.1M12 16.8v.1"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <div class="workspace">
+    <div id="notice" hidden><span id="message" role="alert"></span><button type="button" id="refresh">Reconnect</button></div>
+    <div id="announce" class="sr" aria-live="polite" aria-atomic="true"></div>
+    <main id="lesson" aria-label="Lesson">
+      <div class="loading" role="status"><img src="./mark.svg" width="42" height="42" alt="">Loading your lesson…</div>
+    </main>
+    <footer>
+      <div class="foot-left">
+        <span id="save" role="status"></span>
+        <span class="sample">Sample data</span>
+      </div>
+      <div id="shortcuts"></div>
+    </footer>
+    <noscript>Turn on JavaScript to take this lesson.</noscript>
+  </div>
+  <dialog id="panel" aria-labelledby="panel-title">
+    <div class="panel-top">
+      <h2 id="panel-title"></h2>
+      <form method="dialog"><button aria-label="Close" autofocus>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg>
+      </button></form>
+    </div>
+    <div id="panel-content"></div>
+  </dialog>
+</body>
+</html>

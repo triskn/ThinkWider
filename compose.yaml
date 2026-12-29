@@ -1,0 +1,21 @@
+services:
+  tiiny-expand:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tiiny-expand:0.3.1
+    platform: linux/arm64
+    restart: unless-stopped
+    labels:
+      tiiny.web.port: "8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - expand-learning:/data
+    environment:
+      TIINY_MODEL: "${TIINY_MODEL:-}"
+      TIINY_BASE_URL: "${TIINY_BASE_URL:-http://host.docker.internal:8800/v1}"
+      TIINY_API_KEY: "${TIINY_API_KEY:-}"
+
+volumes:
+  expand-learning:

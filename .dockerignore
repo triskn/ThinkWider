@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!LICENSE
+!.dockerignore
+!server.py
+!engine.py
+!coach.py
+!model_probe.py
+!web/
+web/**
+!web/index.html
+!web/app.css
+!web/app.js
+!web/mark.svg
+!web/art.js
+!web/dm-sans.woff2
+!web/OFL.txt
