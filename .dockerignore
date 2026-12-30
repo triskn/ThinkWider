@@ -15,3 +15,7 @@ web/**
 !web/art.js
 !web/dm-sans.woff2
 !web/OFL.txt
+!learning.py
+!curriculum.py
+!web/learning.css
+!web/sampling.js

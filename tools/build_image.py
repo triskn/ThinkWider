@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package the M0 container on a workstation without a Docker daemon.
+"""Assemble the M1 container on a workstation without a Docker daemon.
 
 Only the pinned, public Docker Official Image is fetched. Layer digests and
 uncompressed diff IDs must both match. No registry login, push, Docker socket,
@@ -20,15 +20,16 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path(tempfile.gettempdir()) / 'tiiny-expand-oci-0.1'
 PORT = '8080/tcp'
-TAG = 'tiiny-expand:0.3.1'
-VERSION = '0.3.1'
+VERSION = '0.4.0'
+TAG = 'tiiny-expand:' + VERSION
 IMAGE = ROOT / 'dist' / f'tiiny-expand-{VERSION}-linux-arm64.tar'
-PROOF = ROOT / 'runs' / 'M0' / VERSION / 'image.json'
+PROOF = ROOT / 'runs' / 'M1' / VERSION / 'image.json'
 BASE_URL = 'https://registry-1.docker.io/v2/library/python/'
 AUTH = 'https://auth.docker.io/token?service=registry.docker.io&scope=repository:library/python:pull'
-CREATED = '2026-12-29T00:00:00Z'
-SOURCE = ['LICENSE', 'server.py', 'engine.py', 'coach.py', 'model_probe.py', 'web/index.html', 'web/app.css',
-          'web/app.js', 'web/mark.svg', 'web/art.js', 'web/OFL.txt', 'web/dm-sans.woff2']
+CREATED = '2026-12-30T00:00:00Z'
+SOURCE = ['LICENSE', 'server.py', 'engine.py', 'learning.py', 'curriculum.py', 'coach.py', 'model_probe.py',
+          'web/index.html', 'web/app.css', 'web/learning.css', 'web/app.js', 'web/mark.svg',
+          'web/art.js', 'web/sampling.js', 'web/OFL.txt', 'web/dm-sans.woff2']
 CT = 'application/vnd.oci.image.'
 
 
@@ -176,6 +177,9 @@ def verify(archive, sources):
             raw = data(desc)
         with tarfile.open(fileobj=io.BytesIO(raw)) as top:
             check(set(top.getnames()) == {'app', 'app/web', 'data', *('app/' + k for k in sources)}, 'Unexpected files')
+            for directory in ('app', 'app/web'):
+                item = top.getmember(directory)
+                check(item.isdir() and item.mode == 0o755, 'Unreachable directory: ' + directory)
             vol = top.getmember('data')
             check(vol.isdir() and (vol.uid, vol.gid, vol.mode) == (10001, 10001, 0o700), 'Volume permissions')
             for path, expected in sources.items():
@@ -193,6 +197,11 @@ def build(base, registry_manifest, config, layers):
     compose = read_file('compose.yaml').decode()
     check('image: ' + TAG + '\n' in compose, 'Compose tag mismatch')
     dockerfile = read_file('Dockerfile').decode()
+    copied = [src for line in dockerfile.splitlines() if line.startswith('COPY --chmod=0644 ')
+              for src in line.split()[2:-1]]
+    check(sorted(copied) == sorted(SOURCE), 'Docker and offline source lists differ')
+    version = re.search(r"""^VERSION\s*=\s*['"]([^'"]+)['"]$""", files['server.py'].decode(), re.M)
+    check(version and version[1] == VERSION, 'Server version mismatch')
     probe = json.loads(re.search(r'^HEALTHCHECK .* CMD (\[.+\])$', dockerfile, re.M)[1])
     cmd = json.loads(re.search(r'^CMD (\[.+\])$', dockerfile, re.M)[1])
     check(cmd == ['python3', '-B', 'server.py'] and '/readyz' in probe[-1], 'Check Dockerfile command changes')
@@ -200,7 +209,7 @@ def build(base, registry_manifest, config, layers):
     layers.append(top)
     config['created'] = CREATED
     config['rootfs']['diff_ids'].append(digest(top))
-    config.setdefault('history', []).append({'created': CREATED, 'created_by': 'tiiny-expand M0 offline package'})
+    config.setdefault('history', []).append({'created': CREATED, 'created_by': 'tiiny-expand M1 offline package'})
     runtime = config['config']
     runtime.update({
         'User': '10001:10001', 'WorkingDir': '/app', 'Cmd': cmd,

@@ -1,0 +1,19 @@
+ThinkWider 0.4.0 · Mac preview
+
+Double-click either launcher. Keep its Terminal window open while you use the lesson.
+
+Try-ThinkWider.command
+  Explore both lessons and advance the practice calendar. Each launch starts
+  with an empty temporary record. Closing the server discards that record.
+
+Start-ThinkWider.command
+  Learn on your normal calendar. This preview saves progress on this Mac in
+  ~/Library/Application Support/ThinkWider/0.4-preview. Double-click Start again
+  to resume. Everyone using this installation shares one record.
+
+If a tab does not open, copy the address from Terminal into a browser.
+To stop, press Control-C in that launcher's Terminal window.
+
+The preview needs Python 3.9 or later with SQLite. Python 3.11 is recommended.
+The lesson server listens only on this Mac. Both launchers use the written
+explanations and ignore model settings. No Pocket connection is required.

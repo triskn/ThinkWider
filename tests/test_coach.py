@@ -1,6 +1,7 @@
 """Offline tests. Only a local HTTP fixture is used and no credentials are required."""
 import json
 import threading
+import tempfile
 import unittest
 import uuid
 from unittest.mock import Mock, patch
@@ -9,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import coach
 import engine
+import server
 import test_server
 
 
@@ -42,6 +44,18 @@ class Stub(BaseHTTPRequestHandler):
 class Coaching(unittest.TestCase):
     setUp = test_server.WebService.setUp
     request = test_server.WebService.request
+
+    def test_private_endpoint_and_pin_alone_do_not_enable_coaching(self):
+        settings = {"TIINY_MODEL": "text", "TIINY_API_KEY": "fixture-only",
+                    "TIINY_BASE_URL": "http://127.0.0.1:1/v1"}
+        with tempfile.TemporaryDirectory() as data, patch.dict("os.environ", settings, clear=True):
+            with server.create(data) as site:
+                self.assertFalse(site.tutor.model.name)
+            with patch.dict("os.environ", TIINY_LOCAL_CONFIRMED="1"):
+                with server.create(data) as site:
+                    self.assertEqual(site.tutor.model.name, "text")
+                with tempfile.TemporaryDirectory() as demo, server.create(demo, preview=True) as site:
+                    self.assertFalse(site.tutor.model.name)
 
     def action(self, operation, **fields):
         state = self.site.store.read()
@@ -216,6 +230,12 @@ class Coaching(unittest.TestCase):
                 coach.validate(json.dumps(dict(answer="ABC"[q.answer], why=bad)), q, a)
         self.assertIn("Cinema A had 200 screenings and Cinema B had 300",
                       coach.calculation(engine.TRANSFER["count"][2], dict(objective="count")))
+
+    def test_new_plant_tie_uses_seedlings(self):
+        text = coach.calculation(engine.COMPARISONS["plant"], dict(selected=0, objective="rate"))
+        self.assertIn("seedlings bloomed", text)
+        self.assertIn("10%", text)
+        self.assertNotIn("winners", text)
 
     def check_item(self, q, goal, marker):
         prompts = set()

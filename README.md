@@ -1,23 +1,21 @@
 ![ThinkWider. Find the question you didn’t know to ask.](docs/images/cover.png)
 
-I can ask AI to explain a concept in seconds. But if I’ve never heard of it, how would I know to ask?
+Eight of a creator’s ten viral videos used the same song. You could ask AI what makes the song so effective. **Would you use it again?**
 
-I built **ThinkWider**, a local learning agent for Tiiny Pocket, so you can try an idea before you know its name. Make a decision, change one detail and see whether your answer still holds. Three questions later, you’ll have a new question to ask AI.
+ThinkWider gives you a chance to make that call, change the evidence and see what you missed. After three decisions, you get a question to take into your next AI conversation. Come back a few days later to try the idea in a different setting.
 
-[Try the lesson locally](#run-it-locally) · [See how the questions work](docs/lesson.md) · [Check the test results](docs/validation.md)
+**0.4.0** includes two interactive lessons in English, short follow-up reviews and a local history. Both lessons work offline without an account or a model.
 
-## Would you use this song again?
+[Run it locally](#run-it-locally) · [Explore both lessons](docs/lesson.md) · [Tiiny Pocket and local AI](#tiiny-pocket-and-local-ai) · [Test results](docs/validation.md)
 
-Ten of a creator’s videos went viral last month. Eight used the same song. Which group had the higher hit rate?
+## Which videos did better?
 
-![The first question. Choose videos with the song, videos without it, or not enough information.](docs/images/first-look.jpg)
+![The first question about the ten viral videos. You can also start with shopping, plants or advertising.](docs/images/first-look.jpg)
 
 <details>
-<summary><strong>Make your choice, then open the answer</strong></summary>
+<summary><strong>Make your choice, then check the numbers</strong></summary>
 
-The ten hits alone can’t tell you. **How many videos did the creator post with and without the song?** The videos that went nowhere count too.
-
-Suppose the creator posted 100 videos. Keep the same eight hits with the song and two without it.
+How often did the creator use the song in videos that went nowhere? Keep the same ten hits and change how many videos the creator posted in each group.
 
 | With the song | Without the song | Higher hit rate |
 | --- | --- | --- |
@@ -27,54 +25,78 @@ Suppose the creator posted 100 videos. Keep the same eight hits with the song an
 
 The same ten hits fit all three stories. Even with both totals, the comparison alone can’t tell you whether the song caused the difference.
 
-![Change the number of videos with the song while the ten viral hits stay fixed.](docs/images/experiment.jpg)
+![Changing the first group from 80 to 40 puts videos with the song ahead.](docs/images/experiment.jpg)
 
 </details>
 
-## What happens in a round
+## What did the camera miss?
 
-Start with **Videos**, **Shopping** or **Plants**. All three teach one idea. The first question asks for your judgment. The second gives you more evidence. Your answer, confidence and hint use help decide what you’ll see next.
+In the second lesson, a camera takes four photos of a wheel. The yellow dot is at the top in every shot. Can you tell whether the wheel moved?
 
-You might compare delays on two subway lines. Or you might decide which warehouse should get better packaging. A commuter cares about the chance of a delay. A warehouse manager with one upgrade to spend may care more about how many parcels it saves.
+Change the gap between photos. Watch the same clockwise turn appear to stop, move forward or run backward.
 
-After a mistake, **Explain it another way** opens a prepared example. **Explain my mistake** asks an optional local model for one suggestion based on your attempt. The app calculates the numbers and grades the answer. You can review the round and try up to two more examples without changing your original score.
+![Four snapshots taken three quarters of a second apart. Follow the yellow dot from top to left to bottom to right.](docs/images/wheel.jpg)
+
+## Come back to Today
+
+The second lesson opens the day after you finish the first. If you missed a question, used a hint or chose **Unsure**, you’ll also get a fresh case that day. Solve all three independently without choosing **Unsure** and your first review comes three days later.
+
+![Today offers a one-question review, a Later button and the second lesson.](docs/images/today.jpg)
+
+Each lesson has further reviews after 7, 14 and 30 days. **History** lets you reopen your first answer and compare it with later attempts. Extra practice keeps your original score intact. **Copy question** puts a prompt on your clipboard. You decide where to use it.
 
 ## Run it locally
 
-This English preview contains one complete lesson. It runs with **Python 3.11 and SQLite**. The lesson works offline without a model or an account.
-
-Clone the repository on macOS or Linux and start the lesson with an empty history.
+Use Python 3.9 or later with SQLite. We recommend Python 3.11. Clone this repository or download it from **Code → Download ZIP** and extract it.
 
 ```sh
 git clone https://github.com/triskn/ThinkWider.git
 cd ThinkWider
-data_dir="$(mktemp -d)"
-python3.11 -B server.py --host 127.0.0.1 --port 8080 --data "$data_dir"
 ```
 
-Open [the lesson in your browser](http://127.0.0.1:8080/). Press **A**, **B** or **C** to select an option and **Enter** to check it. Stop the server with **Control-C**. To resume, run the server command again with the same data directory.
+### On a Mac
 
-The lesson uses fictional examples. Everyone using one installation shares a single history. Keep the preview on loopback and use a separate test directory for each learner.
+Open the `tools` folder in Finder and double-click a launcher. Keep its Terminal window open. Press **Control-C** to stop.
+
+| Launcher | What happens |
+| --- | --- |
+| [Try-ThinkWider.command](tools/Try-ThinkWider.command) | Starts a temporary record. Use **Next day** and **Jump to** to explore the schedule. Stopping the server discards this record. |
+| [Start-ThinkWider.command](tools/Start-ThinkWider.command) | Uses real dates and saves progress under `~/Library/Application Support/ThinkWider/0.4-preview`. Open it again to resume. |
+
+Both launchers run on this Mac and disable model requests. To see the next lesson immediately, finish the first three questions in **Try**, choose **Finish**, then **Next day**.
+
+### From a terminal on macOS or Linux
+
+Run these commands from the repository root for a fresh practice calendar.
+
+```sh
+data_dir="$(mktemp -d)"
+python3.11 -B server.py --host 127.0.0.1 --port 8080 --data "$data_dir" --preview
+```
+
+Open [ThinkWider on port 8080](http://127.0.0.1:8080/). Press **A**, **B** or **C** to pick an answer and **Enter** to check it. Stop with **Control-C**. The command-line server leaves the temporary directory for inspection.
+
+For real dates, start with a separate empty directory and omit `--preview`. Reuse that directory with `--resume-only` when you return.
+
+**One installation shares one history.** Anyone with access can view or clear it. Keep the server on loopback and use a separate directory per learner. [Storage, upgrades and privacy](docs/local-model.md#learning-records)
 
 ## Tiiny Pocket and local AI
 
-ThinkWider is being built for TiinyAgent on Tiiny Pocket. The current source preview is **0.3.1**. An earlier build, **0.3.0**, ran on a Pocket in an isolated test environment. The full TiinyAgent launch, automatic model setup and platform storage still need verification.
+ThinkWider targets **Tiiny Pocket** as a place to run the lesson service, keep progress and optionally host a chat model. The lesson engine grades answers and chooses reviews using fixed rules. On supported mistakes, **Explain my mistake** can ask a configured local model for one thing to check. Coaching is off by default.
 
-[Local model setup and privacy](docs/local-model.md) · [Validation and limitations](docs/validation.md) · [Lesson design](docs/lesson.md)
+This version has been tested locally. A launch through TiinyAgent, platform storage and real Pocket inference still need verification for 0.4.0. See [model setup](docs/local-model.md) and [what we tested](docs/validation.md).
 
 ### Run with Docker on ARM64
 
-Use a Docker engine that can run Linux ARM64 containers. From the repository root, build the image and open a loopback port for local testing.
+Use a Docker engine that can run Linux ARM64 containers. The first build needs the pinned base image. For an existing installation, [back up the volume](docs/local-model.md#learning-records) before upgrading.
 
 ```sh
 docker compose config --quiet
-docker buildx build --platform linux/arm64 --load -t tiiny-expand:0.3.1 .
+docker buildx build --platform linux/arm64 --load -t tiiny-expand:0.4.0 .
 docker compose run --rm --pull never -p 127.0.0.1:19236:8080 tiiny-expand
 ```
 
-Open [ThinkWider on port 19236](http://127.0.0.1:19236/). The named volume at `/data` keeps the same history when you run the last command again. Use `/readyz` to check that the service can read the lesson and its database.
-
-The [Store configuration](compose.yaml) declares `tiiny.web.port` once, on container port 8080. The device allocates the host port. The local command above supplies its own mapping. Leave the API key unset to try the lesson without AI.
+Open [ThinkWider on port 19236](http://127.0.0.1:19236/). The named volume at `/data` keeps progress between runs in the same Compose project. The [Compose file](compose.yaml) labels internal port 8080 for the gateway. The command above adds a local loopback mapping.
 
 ## Development
 
@@ -82,11 +104,12 @@ The [Store configuration](compose.yaml) declares `tiiny.web.port` once, on conta
 python3.11 -B -m unittest discover -s tests -v
 node --check web/app.js
 node --check web/art.js
+node --check web/sampling.js
 ```
 
-The [lesson engine](engine.py) chooses questions and grades answers. The [service](server.py) saves progress. The [coach](coach.py) handles optional inference. The web interface bundles its illustrations and [DM Sans](web/OFL.txt).
+[Browser checks and build notes](docs/validation.md#reproduce-the-checks) · [Lesson rules](engine.py) · [Review schedule](learning.py) · [Question bank](curriculum.py) · [Service](server.py) · [Optional coach](coach.py)
 
-If you try the lesson, I’d like to hear which question you found yourself asking later, away from the app.
+If you try a lesson, [tell us](https://github.com/triskn/ThinkWider/issues/new?template=lesson-feedback.md) which question came to mind later, away from the app. Please use fictional examples.
 
 ## License
 

@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-    image: tiiny-expand:0.3.1
+    image: tiiny-expand:0.4.0
     platform: linux/arm64
     restart: unless-stopped
     labels:
@@ -13,6 +13,7 @@ services:
     volumes:
       - expand-learning:/data
     environment:
+      TIINY_LOCAL_CONFIRMED: "${TIINY_LOCAL_CONFIRMED:-0}"
       TIINY_MODEL: "${TIINY_MODEL:-}"
       TIINY_BASE_URL: "${TIINY_BASE_URL:-http://host.docker.internal:8800/v1}"
       TIINY_API_KEY: "${TIINY_API_KEY:-}"

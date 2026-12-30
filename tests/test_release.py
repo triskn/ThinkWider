@@ -31,7 +31,8 @@ class Resources(HTMLParser):
 
 class EnglishEdition(unittest.TestCase):
     def test_all_shipped_copy_and_branches_are_english(self):
-        for file in [*server.WEB.iterdir(), ROOT/'engine.py', ROOT/'server.py', ROOT/'model_probe.py', ROOT/'coach.py']:
+        for file in [*server.WEB.iterdir(), ROOT/'engine.py', ROOT/'server.py', ROOT/'model_probe.py',
+                     ROOT/'coach.py', ROOT/'curriculum.py', ROOT/'learning.py']:
             if file.suffix in ('.html', '.css', '.js', '.svg', '.py'):
                 self.assertNotRegex(file.read_text(), CJK, file.name)
         for scene in engine.SCENES:
@@ -92,7 +93,7 @@ class EnglishEdition(unittest.TestCase):
         for name in server.FILES:
             self.assertIn('web/'+name, recipe)
             self.assertIn('!web/'+name, ignored)
-        for file in ('app.js', 'art.js', 'index.html', 'app.css'):
+        for file in ('app.js', 'art.js', 'index.html', 'app.css', 'learning.css', 'sampling.js'):
             self.assertNotRegex((server.WEB/file).read_text(), r'https?://|localStorage|sessionStorage|indexedDB')
         self.assertEqual((server.WEB/'dm-sans.woff2').read_bytes()[:4], b'wOF2')
         self.assertIn('SIL OPEN FONT LICENSE', (server.WEB/'OFL.txt').read_text())
@@ -112,6 +113,9 @@ class EnglishEdition(unittest.TestCase):
         self.assertEqual(compose.count('tiiny.web.port'), 1)
         self.assertIn('labels:\n      tiiny.web.port: "8080"', compose)
         self.assertIn('EXPOSE 8080\n', (ROOT/'Dockerfile').read_text())
+        self.assertIn('USER 10001:10001\n', (ROOT/'Dockerfile').read_text())
+        self.assertIn('chmod 0755 /app/web', (ROOT/'Dockerfile').read_text())
+        self.assertIn('chmod 0700 /data', (ROOT/'Dockerfile').read_text())
         for item in ('platform: linux/arm64', 'host.docker.internal:host-gateway',
                      'TIINY_BASE_URL: "${TIINY_BASE_URL:-http://host.docker.internal:8800/v1}"',
                      'TIINY_API_KEY: "${TIINY_API_KEY:-}"', 'expand-learning:/data'):

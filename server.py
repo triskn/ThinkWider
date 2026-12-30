@@ -1,4 +1,4 @@
-"""M0 single-learner service. Storage and grading stay on the device."""
+"""M1 single-learner service. Storage and grading stay on the device."""
 from __future__ import annotations
 
 import argparse
@@ -9,16 +9,19 @@ import re
 from socketserver import TCPServer
 import sqlite3
 import sys
+import uuid
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit
 
 import coach
-import engine
+import learning
+from datetime import datetime, timezone
 
-VERSION = "0.3.1"
+VERSION = "0.4.0"
 WEB = Path(__file__).resolve().parent / "web"
-FILES = {"index.html": "text/html", "app.js": "text/javascript",
+FILES = {"sampling.js": "text/javascript", "learning.css": "text/css",
+         "index.html": "text/html", "app.js": "text/javascript",
          "app.css": "text/css", "mark.svg": "image/svg+xml",
          "dm-sans.woff2": "font/woff2", "OFL.txt": "text/plain", "art.js": "text/javascript"}
 MAX_BODY = 2048
@@ -34,34 +37,90 @@ class Conflict(ValueError):
     pass
 
 
+def utc_now():
+    return datetime.now(timezone.utc)
+
+
 class Store:
-    """One file per deployment, no user identity or local disk dependency in the client."""
-    def __init__(self, data):
+    """A calendar and versioned rounds, committed with their request receipts."""
+
+    def __init__(self, data, *, preview=False, clock=utc_now, tz="Local", resume_only=False):
         data = Path(data)
         if not data.is_dir():
             raise RuntimeError("Mount a writable data directory first.")
         self.db = data.resolve() / "learning.sqlite3"
-        if self.db.is_symlink():
-            raise RuntimeError("Invalid path for the learning database.")
+        self.preview = preview
+        self.coaching = False
+        self.clock = clock
+        self.marker = data.resolve() / ".thinkwider-volume"
+        if self.db.is_symlink() or self.marker.is_symlink() or (preview and any(data.iterdir())):
+            raise RuntimeError("Use a new empty directory for a preview.")
+        existing = self.db.exists()
+        if not existing and (resume_only or any(data.iterdir())):
+            raise RuntimeError("Missing learning database. Restore the original data directory.")
+        if existing and (not self.db.is_file() or self.db.stat().st_size == 0):
+            raise RuntimeError("Invalid learning database. Check the data directory.")
         with closing(sqlite3.connect(self.db)) as cx, cx:
+            cx.execute("BEGIN IMMEDIATE")
             version = cx.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2) or (existing and version == 0):
                 raise RuntimeError("This database version is incompatible. Your data is unchanged.")
+            if version < 2 and self.marker.exists():
+                raise RuntimeError("Database and volume versions do not match.")
             if version == 0:
-                cx.execute("BEGIN IMMEDIATE")
                 cx.execute("CREATE TABLE session(id INTEGER PRIMARY KEY CHECK(id=1), "
                            "revision INTEGER NOT NULL, payload TEXT NOT NULL)")
                 cx.execute("CREATE TABLE receipts(request_id TEXT PRIMARY KEY, "
                            "input TEXT NOT NULL, response TEXT NOT NULL, "
                            "created TEXT DEFAULT CURRENT_TIMESTAMP)")
-                cx.execute("INSERT INTO session VALUES(1,0,?)", (encode(engine.fresh()),))
-                cx.execute("PRAGMA user_version = 1")
-            self.load(cx)
+                cx.execute("INSERT INTO session VALUES(1,0,?)", (encode(learning.fresh(tz)),))
+            elif version == 1:
+                old = json.loads(cx.execute("SELECT payload FROM session WHERE id=1").fetchone()[0])
+                converted = learning.migrate(old, tz)
+                cx.execute("UPDATE session SET revision=revision+1,payload=? WHERE id=1", (encode(converted),))
+                # Old receipts contain v1 response bodies. Their revisions are now stale.
+                cx.execute("DELETE FROM receipts")
+            if version < 2:
+                cx.execute("PRAGMA user_version=2")
+                self.volume_id = uuid.uuid4().hex
+                cx.execute("CREATE TABLE installation(volume TEXT NOT NULL)")
+                cx.execute("INSERT INTO installation VALUES(?)", (self.volume_id,))
+            else:
+                if not self.marker.is_file():
+                    raise RuntimeError("Restore the complete data directory, including its volume marker.")
+                self.volume_id = self.marker.read_text(encoding="ascii")
+                self.verify_volume(cx)
+            rev, state = self.load(cx)
+            if not preview and state["offset"]:
+                raise RuntimeError("A simulated calendar cannot be used for real progress.")
+            self.result(rev, state, clock())
             cx.execute("SELECT request_id FROM receipts LIMIT 1")
+            cx.execute("UPDATE session SET revision=revision WHERE 0")
+            if version < 2:
+                with self.marker.open("x", encoding="ascii") as marker:
+                    marker.write(self.volume_id)
+                    marker.flush()
+                    os.fsync(marker.fileno())
+
+    def verify_volume(self, cx):
+        if (not re.fullmatch(r"[0-9a-f]{32}", self.volume_id) or
+                cx.execute("SELECT volume FROM installation").fetchall() != [(self.volume_id,)]):
+            raise sqlite3.DatabaseError("The learning volume identity does not match.")
+
+    def result(self, rev, state, instant):
+        return dict(revision=rev, coaching=self.coaching, **learning.session(state, instant, self.preview))
 
     def connect(self):
-        # A lost mount/database must never silently create a new session.
-        return sqlite3.connect(self.db.as_uri() + "?mode=rw", uri=True, timeout=5)
+        if (self.db.is_symlink() or self.marker.is_symlink() or
+                self.marker.read_bytes() != self.volume_id.encode("ascii")):
+            raise sqlite3.DatabaseError("The learning volume changed.")
+        cx = sqlite3.connect(self.db.as_uri() + "?mode=rw", uri=True, timeout=5)
+        try:
+            self.verify_volume(cx)
+        except sqlite3.Error:
+            cx.close()
+            raise
+        return cx
 
     @staticmethod
     def load(cx):
@@ -70,15 +129,20 @@ class Store:
             raise sqlite3.DatabaseError("Missing session")
         try:
             state = json.loads(row[1])
-            engine.view(state)
+            if not state["rounds"] or not isinstance(state["tasks"], list):
+                raise ValueError("Incomplete study record")
         except (ValueError, KeyError, TypeError, IndexError) as exc:
             raise sqlite3.DatabaseError("Unreadable learning data") from exc
         return row[0], state
 
     def read(self):
         with closing(self.connect()) as cx:
+            return self.result(*self.load(cx), self.clock())
+
+    def history(self):
+        with closing(self.connect()) as cx:
             rev, state = self.load(cx)
-            return dict(revision=rev, view=engine.view(state))
+            return dict(revision=rev, rounds=learning.history(state, self.clock()))
 
     def explain(self, data, tutor):
         if (not isinstance(data, dict) or set(data) != {"revision", "question_id"} or
@@ -87,7 +151,7 @@ class Store:
             raise ValueError("Select a checked answer to review.")
         with closing(self.connect()) as cx:
             rev, state = self.load(cx)
-        item = engine.mistake(state, data["question_id"])
+        item = learning.mistake(state, data["question_id"], self.clock())
         if rev != data["revision"] or not item:
             raise Conflict("That mistake is no longer open for review.")
         # A model call must never hold a database lock or change an answer.
@@ -117,8 +181,11 @@ class Store:
             rev, state = self.load(cx)
             if rev != data["revision"]:
                 raise Conflict("Your progress changed in another window. Loading the latest step.")
-            engine.apply(state, data["action"])
-            result = dict(revision=rev + 1, view=engine.view(state))
+            instant = self.clock()
+            learning.apply(state, data["action"], instant, self.preview)
+            result = self.result(rev + 1, state, instant)
+            if data["action"]["type"] == "clear":
+                cx.execute("DELETE FROM receipts")
             cx.execute("UPDATE session SET revision=?,payload=? WHERE id=1",
                        (rev + 1, encode(state)))
             cx.execute("INSERT INTO receipts(request_id,input,response) VALUES(?,?,?)",
@@ -204,10 +271,12 @@ class Handler(BaseHTTPRequestHandler):
             resource = "index.html" if path == "/" else path[1:]
             if resource in FILES:
                 return self.respond(200, (WEB / resource).read_bytes(), FILES[resource])
-        if path not in ("/api/session", "/api/action", "/api/explain"):
+        if path not in ("/api/history", "/api/session", "/api/action", "/api/explain"):
             return self.respond(404, {"error": "Page not found."})
         if not self.authorized_request():
             return self.respond(403, {"error": "Open the lesson from the app."})
+        if path == "/api/history" and is_get:
+            return self.respond(200, self.server.store.history())
         if path == "/api/session" and is_get:
             return self.respond(200, self.server.store.read())
         if path not in ("/api/action", "/api/explain") or self.command != "POST":
@@ -230,6 +299,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = self.server.store.explain(data, self.server.tutor)
             else:
                 result = self.server.store.submit(data)
+                if data["action"]["type"] == "clear":
+                    self.server.tutor = coach.Coach(self.server.tutor.model)
         except Conflict as exc:
             return self.respond(409, {"error": str(exc)})
         except ValueError as exc:
@@ -247,13 +318,22 @@ class Handler(BaseHTTPRequestHandler):
     do_POST = do_GET = do_HEAD = handle_request
 
 
-def create(data, host="127.0.0.1", port=0, prefix=""):
+def create(data, host="127.0.0.1", port=0, prefix="", *, preview=False, clock=utc_now, tz="Local",
+           resume_only=False):
+    if preview and host != "127.0.0.1":
+        raise ValueError("Run the temporary calendar only on loopback.")
     if prefix and not re.fullmatch(r"(/[a-zA-Z0-9_-]+)+", prefix):
         raise ValueError("Invalid route prefix")
-    storage = Store(data)
+    storage = Store(data, preview=preview, clock=clock, tz=tz, resume_only=resume_only)
     site = DeviceServer((host, port), Handler)
     site.store = storage
-    site.tutor = coach.Coach(coach.LocalModel.configured())
+    # A private gateway alone cannot substantiate a local processing claim.
+    # Require the operator to choose a verified model before sending any attempt.
+    model = coach.LocalModel.configured()
+    if preview or not model.name or os.getenv("TIINY_LOCAL_CONFIRMED") != "1":
+        model = coach.LocalModel("", "")
+    storage.coaching = bool(model.name and model.key and model.base)
+    site.tutor = coach.Coach(model)
     site.prefix = prefix
     return site
 
@@ -265,8 +345,12 @@ if __name__ == "__main__":
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument("--prefix", default=os.environ.get("EXPAND_PREFIX", ""))
+    parser.add_argument("--preview", action="store_true", help="Temporary calendar, loopback only")
+    parser.add_argument("--resume-only", action="store_true", help="Refuse to initialize a new volume")
+    parser.add_argument("--timezone", default="Local", help="Initial zone, e.g. Asia/Shanghai")
     args = parser.parse_args()
-    with create(args.data, args.host, args.port, args.prefix) as server:
+    with create(args.data, args.host, args.port, args.prefix, preview=args.preview, tz=args.timezone,
+                resume_only=args.resume_only) as server:
         print(f"ThinkWider {VERSION} listening on {server.server_port}", flush=True)
         try:
             server.serve_forever()

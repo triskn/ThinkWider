@@ -6,7 +6,7 @@ for request idempotence, revision checks and committing each action atomically.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 
 
@@ -183,7 +183,7 @@ def fresh():
 
 
 def _qid(s):
-    return f"C00.1.{s['round']}.{s['scene']}.{s['step']}.{s['practice_index']}"
+    return f"C00.{s.get('edition', 1)}.{s['round']}.{s['scene']}.{s['step']}.{s['practice_index']}"
 
 
 def _current(s):
@@ -192,10 +192,50 @@ def _current(s):
     return None
 
 
+# v1 material stays readable for rounds saved by the 0.3 previews.
+ADS = Scene(
+    "Two ads brought in 50 signups. Ad A brought in 40 of them.",
+    "Which ad had the higher signup rate per visit?",
+    "This week, Ad A got 30 signups from 300 visits. Ad B got 12 from 200.",
+    ("Ad A", "Ad B"), "visits", "Signups", "signup rate",
+    "How many visits did each ad bring in?", "", "",
+    ("Ad A brought in more signups. It might also have had far more visits.",
+     "Ten signups might be a lot for a small audience. How many people visited?"),
+    "Keep the same 40 and 10 signups. Change how many visits Ad A received.",
+    "Ad A visits",
+)
+CASES = {**SCENES, "ads": ADS}
+
+# Each setting now has its own comparison and conclusion. Do not reuse
+# the original nine-to-one explanation for other ratios.
+COMPARISONS = {
+    "coat": replace(_second(SCENES["coat"]),
+        title="The store sold 100 coats. Forty were black and 60 were other colors.",
+        totals=(40, 60), answer=0, headline="Black coats had a higher return rate.",
+        explanation="Shoppers returned 8 of 40 black coats (20%) and 2 of 60 other coats (about 3.3%).",
+        alternate="At the same rates, selling 120 of each would mean 24 black coats and 4 other coats came back."),
+    "plant": replace(_second(SCENES["plant"]),
+        title="Eighty seedlings grew by the south window and 20 by the north window.",
+        totals=(80, 20), answer=2, headline="Both windows had a 10% bloom rate.",
+        explanation="Eight of 80 bloomed at the south window. Two of 20 bloomed at the north window.",
+        alternate="The south window had four times as many seedlings and four times as many blooms."),
+    "ads": replace(_second(ADS), hits=(30, 12), totals=(300, 200), answer=0,
+        headline="Ad A converted a larger share of visits.",
+        explanation="Ad A converted 30 of 300 visits (10%). Ad B converted 12 of 200 (6%).",
+        alternate="Per 100 visits, Ad A had 10 signups and Ad B had 6. Compare those two groups of 100."),
+}
+
+
 def _problem(s):
     if s["step"] == 1:
-        return _first(SCENES[s["scene"]])
+        scene = CASES[s["scene"]]
+        if scene is ADS:
+            return replace(_first(scene), hits=(40, 10),
+                           hint="Do the signup counts include people who visited but did not sign up?")
+        return _first(scene)
     if s["step"] == 2:
+        if s.get("edition") == 2 and s["scene"] in COMPARISONS:
+            return COMPARISONS[s["scene"]]
         return _second(SCENES[s["scene"]])
     return TRANSFER[s["branch"]][s["practice_index"]]
 
@@ -208,12 +248,14 @@ def _can_retry(s):
 def _feedback(s, q, a):
     selected = a["selected"]
     text, alternate = q.explanation, q.alternate
-    scene = SCENES[s["scene"]]
+    scene = CASES[s["scene"]]
     if s["step"] == 1:
         text = (*scene.first_reason,
                 f"We know how the ten {q.unit} split between the groups. {scene.missing}")[selected]
+        if scene is ADS and selected == 2:
+            text = "We know how many people signed up, but not how many visited from each ad."
     elif not a["correct"]:
-        if s["step"] == 2 and selected == 0:
+        if s["step"] == 2 and selected == 0 and q.totals == (90, 10):
             text = "The first group is nine times as large. " + text
         if s["step"] == 3 and s["branch"] == "rate" and not s["practice_index"] and selected == 0:
             text = "The East line ran six times as many trains. " + text
@@ -232,6 +274,11 @@ def _feedback(s, q, a):
                 {"totals": [40, 60], "summary": "The first group now has the higher rate. The counts stayed at 8 and 2."},
             ],
         }
+        if scene is ADS:
+            feedback["experiment"]["choices"] = [
+                {"totals": [400, 100], "summary": "Both rates are 10%. Try 800 visits for Ad A."},
+                {"totals": [800, 100], "summary": "Ad B now has twice the signup rate. The counts stayed at 40 and 10."},
+            ]
     return feedback
 
 
@@ -324,7 +371,7 @@ def apply(s, action):
 
     if kind in ("scene", "restart"):
         scene = action["scene"]
-        if not isinstance(scene, str) or scene not in SCENES:
+        if not isinstance(scene, str) or scene not in (CASES if s.get("edition") == 2 else SCENES):
             raise ValueError("Choose one of the three topics.")
         if kind == "scene" and step == 1 and not current:
             # Scene switches test the same judgment. A hint already seen still counts.

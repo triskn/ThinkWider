@@ -1,34 +1,51 @@
-# What we’ve tested
+# ThinkWider 0.4.0 verification
 
-## 0.3.1 · Source preview
+This source preview has two English lessons and a calendar of follow-up reviews. We used synthetic answers, disposable databases, local HTTP fixtures and mocks. We advanced a test clock to check the review calendar.
 
-This preview uses the name ThinkWider and adds a closing question for each of the two paths through the lesson.
+## Local results
 
 | Check | What we observed |
 | --- | --- |
-| Lesson and server | All 33 tests in the source preview passed with Python 3.11. They cover scoring, confidence, hints, retries, review, storage, errors and deployment settings. The model tests used test doubles. |
-| Browser | We opened Videos, Shopping and Plants at five viewport widths from 320 to 1350 pixels. All 15 opening screens fit horizontally. The check button was visible at both phone sizes. |
-| Completing a round | In a development browser, both final decisions produced their own closing question after the third answer. One round kept its 2/3 score after practice and a reload. A clean round on the other path scored 3/3. |
-| Missing model | Asking for help without a configured model kept the prepared explanation available. |
-| ARM64 Docker build | In a local QEMU guest running Linux ARM64, Buildx built the root Dockerfile using the pinned Python base from cache. Compose started the service as UID 10001. The readiness check passed and the loopback URL served the bundled homepage. |
-| Restart and coaching | After removing the first container, we started a new one with the same named volume. It recovered the first wrong answer. An HTTP fixture on the guest host verified model discovery and a coaching request over the Docker bridge. Replaying the explanation used the cache. Practice preserved the original 2/3 score. |
+| Source suite | All 64 tests in this public tree passed on macOS with Python 3.11.15. No tests were skipped. |
+| Decisions | We tried all 27 three-key sequences in each of four starting settings. The four perfect sequences differed. The tests also checked both branches of the wheel lesson and the positions in all three camera experiments. |
+| Calendar | Simulated dates covered each lesson’s 30-day review, missed windows, deferral, time zones, priority, hints and extra practice. A stale request for a hint could not change the next lesson. |
+| Storage | Tests covered competing submissions, repeated requests, restart, a missing or mismatched database, legacy answers and failures during a transaction. A separate check used six synthetic databases produced by the 0.3.0 and 0.3.1 servers. All 20 checked answers, the current questions and hints matched after upgrade and after reopening the databases. |
+| Browser | Chrome 159 ran both an independent path and a confident-mistake path through a simulated eighth day. We checked 320, 390, 768 and 1280 pixel widths, including the history view, practice, reconnection and a second tab with stale progress. |
+| Optional coach | Local HTTP fixtures and mocks exercised missing settings, access denial, an unavailable model, a busy service, timeouts, rejected content and cached replies. The app kept the checked answer intact. |
+| Linux ARM64 | The offline builder verified the pinned base layers, architecture, runtime metadata and packaged source bytes. It assembled the 0.4.0 image archive on the Mac. |
 
-These checks used synthetic answers. The guest used Docker Engine 28.5.2, Buildx 0.39.1 and Compose 5.8.1 without an external network interface. The host fixture supplied a scripted response. The [local test suite](../README.md#development) and [Docker instructions](../README.md#run-with-docker-on-arm64) work without a model.
-
-## 0.3.0 · Earlier Pocket test
-
-On one Tiiny Pocket, the unpacked Linux ARM64 image ran under bubblewrap. The app accessed an already loaded `Qwen/Qwen4-35B-A3B` model on that Pocket. A development computer supplied the browser. The Pocket ran the application and inference.
-
-- Eight scripted rounds exercised both wrong choices on 12 items in a single lesson. The coach returned 24 validated suggestions on 24 uncached requests. All 24 immediate replays came from the cache. Original scores stayed unchanged.
-- Median request time was 1,146.5 ms. The nearest-rank 95th percentile was 1,289 ms. Timing included model discovery, generation, validation and the lesson’s calculation. It excluded model loading, the browser and cached replies.
-- Three of the 12 pairs had the same opening suggestion for both wrong choices. The app supplies the numbers and conclusion. The test changed several inputs together, so it cannot tell us how much any one input influenced the wording.
-
-This was a delivery test on one model. It tells us nothing about long-term retention or performance on a new lesson.
+The illustrations and screenshots in this repository use the app’s own assets. The screenshots show a local browser with a synthetic record and a simulated date. The narrow viewport is browser emulation.
 
 ## Still open
 
-The current image still needs a Pocket test. On the device, we have yet to verify installation through TiinyAgent, access controls, automatic model configuration, gateway routing, recovery from a platform-managed volume and offline launch with the development computer off. Each installation currently has one shared history.
+We have not run this build in a Linux ARM64 container or on Tiiny Pocket. TiinyAgent installation, authorization, gateway routing, real model inference, platform-managed storage and a cold start with the development computer off remain unverified. We have no natural-day retention or learning outcome data.
 
-A separate learning test would ask someone to spot the missing evidence days later in a new setting, before seeing a hint. We have no result for that yet.
+For historical results, see [the earlier 0.3.1 container and 0.3.0 Pocket checks](https://github.com/triskn/ThinkWider/blob/7e93e6ad33ab2bd90926753429ffce984ef988d0/docs/validation.md). Those results apply only to the builds named there.
+
+## Reproduce the checks
+
+Run the [unit tests and syntax checks](../README.md#development) from the repository root. The optional browser test requires Chrome, Node.js and `playwright-core`. We used Node 22.22.3 and playwright-core 1.64.0. The following example keeps its test dependency in a temporary directory.
+
+```sh
+work="$(mktemp -d)"
+npm install --prefix "$work" --no-save playwright-core@1.64.0
+NODE_PATH="$work/node_modules" PYTHON=python3.11 node tests/browser_04.cjs
+```
+
+The browser test starts disposable loopback servers. To test a staged Mac folder, use a new destination.
+
+```sh
+python3.11 -B tools/stage_preview.py "$work/ThinkWider"
+NODE_PATH="$work/node_modules" PYTHON=python3.11 THINKWIDER_ROOT="$work/ThinkWider" node tests/browser_04.cjs
+```
+
+For an archive inspection without a Docker daemon, fetch the pinned base once, then rebuild from the cache.
+
+```sh
+python3.11 -B tools/build_image.py --fetch-only
+python3.11 -B tools/build_image.py --offline
+```
+
+The archive goes to `dist/` and its local manifest to `runs/M1/0.4.0/image.json`. For a runtime check on a compatible engine, use the [Docker instructions](../README.md#run-with-docker-on-arm64).
 
 [Back to ThinkWider](../README.md)

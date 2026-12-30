@@ -207,6 +207,9 @@ def calculation(q, answer):
         return (f"A tie would mean matching percentages. The actual shares are "
                 f"{percent(a,x)} ({a} of {x}) and {percent(b,y)} ({b} of {y}).")
     if q.answer == 2:
+        if q.event == "Bloomed":
+            return (f"At the south window, {a} of {x} seedlings bloomed. At the north window, "
+                    f"{b} of {y} bloomed. Both shares come to {percent(a,x)}.")
         return (f"{first} had {a} winners among {x} entrants. {second} had {b} among {y}. "
                 f"Both shares come to {percent(a,x)}.")
     selected = answer["selected"]

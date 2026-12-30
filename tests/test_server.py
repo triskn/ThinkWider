@@ -116,6 +116,23 @@ class WebService(unittest.TestCase):
         self.assertEqual(self.request("/api/action", HINT)[0], 503)
         self.assertFalse(db.exists())
 
+    def test_restart_cannot_treat_a_lost_or_replaced_database_as_new(self):
+        self.assertEqual(self.request("/api/action", HINT)[0], 200)
+        db = self.site.store.db
+        db.rename(db.with_suffix(".saved"))
+        with self.assertRaises(RuntimeError):
+            server.Store(self.data)
+        self.assertFalse(db.exists())
+        with tempfile.TemporaryDirectory() as elsewhere:
+            with self.assertRaises(RuntimeError):
+                server.Store(elsewhere, resume_only=True)
+            other = server.Store(elsewhere)
+            db.write_bytes(other.db.read_bytes())
+            self.assertEqual(self.request("/readyz")[0], 503)
+            with self.assertRaises(server.sqlite3.DatabaseError):
+                server.Store(self.data)
+        self.assertEqual(self.request("/api/history")[0], 503)
+
     def test_incompatible_database_untouched(self):
         self.assertEqual(self.request("/api/action", HINT)[0], 200)
         with closing(self.site.store.connect()) as cx, cx:
